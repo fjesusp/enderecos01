@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Scanner de Endereços - Spoke / Circuit</title>
+  <!-- Biblioteca gratuita de OCR (Reconhecimento de Texto) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      padding-bottom: 80px;
+    }
+
+    header {
+      background: var(--primary);
+      color: white;
+      padding: 16px;
+      text-align: center;
+      font-size: 1.15rem;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    .container {
+      padding: 14px;
+      max-width: 500px;
+      margin: 0 auto;
+    }
+
+    /* Área da Câmera */
+    .camera-box {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 4/3;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Guia visual para alinhar a etiqueta */
+    .scan-guide {
+      position: absolute;
+      inset: 18% 10%;
+      border: 2px dashed rgba(255, 255, 255, 0.85);
+      border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+
+    .scan-hint {
+      position: absolute;
+      bottom: 10px;
+      width: 100%;
+      text-align: center;
+      color: #fff;
+      font-size: 0.82rem;
+      text-shadow: 0 1px 3px #000;
+    }
+
+    /* Botões */
+    .btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 12px;
+      transition: transform 0.1s;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: white;
+    }
+
+    .btn-outline {
+      background: white;
+      color: var(--primary);
+      border: 2px solid var(--primary);
+    }
+
+    /* Status / Carregamento */
+    #status {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-align: center;
+      display: none;
+    }
+
+    /* Caixa de confirmação/edição do endereço lido */
+    .edit-card {
+      background: var(--card);
+      padding: 14px;
+      border-radius: 12px;
+      margin-top: 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      display: none;
+    }
+
+    .edit-card label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #475569;
+      display: block;
+      margin-bottom: 4px;
+      margin-top: 8px;
+    }
+
+    .edit-card input, .edit-card textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+
+    /* Lista de Endereços */
+    .list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 22px;
+      margin-bottom: 10px;
+    }
+
+    .list-header h2 {
+      font-size: 1.05rem;
+    }
+
+    .badge {
+      background: var(--primary);
+      color: white;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .address-item {
+      background: var(--card);
+      padding: 14px;
+      border-radius: 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      border-left: 4px solid var(--primary);
+    }
+
+    .address-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      margin-bottom: 4px;
+    }
+
+    .address-sub {
+      font-size: 0.82rem;
+      color: #64748b;
+      margin-bottom: 10px;
+    }
+
+    .item-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-sm {
+      flex: 1;
+      padding: 9px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      text-decoration: none;
+    }
+
+    .btn-maps {
+      background: #eff6ff;
+      color: var(--primary);
+    }
+
+    .btn-del {
+      background: #fef2f2;
+      color: var(--danger);
+      flex: 0.4;
+    }
+
+    canvas { display: none; }
+  </style>
+</head>
+<body>
+
+<header>📦 Leitor de Etiquetas & Rotas</header>
+
+<div class="container">
+  <!-- Câmera Traseira -->
+  <div class="camera-box">
+    <video id="video" autoplay playsinline></video>
+    <div class="scan-guide"></div>
+    <div class="scan-hint">Enquadre o endereço da etiqueta dentro do tracejado</div>
+  </div>
+
+  <button class="btn btn-primary" id="btnCapture">📸 Fotografar Etiqueta</button>
+  <button class="btn btn-outline" id="btnManual">+ Digitar Endereço Manualmente</button>
+
+  <div id="status">⏳ Lendo etiqueta, aguarde...</div>
+
+  <!-- Conferência rápida antes de salvar -->
+  <div class="edit-card" id="editCard">
+    <strong>Conferir Endereço Reconhecido:</strong>
+
+    <label>Endereço Completo (Rua, Número, Bairro, Cidade)</label>
+    <textarea id="inputAddress" rows="2" placeholder="Ex: Av. Paulista, 1000 - Bela Vista, São Paulo - SP"></textarea>
+
+    <label>CEP (opcional)</label>
+    <input type="text" id="inputZip" placeholder="00000-000">
+
+    <label>Destinatário / Pacote (opcional)</label>
+    <input type="text" id="inputRecipient" placeholder="Nome ou código do pacote">
+
+    <button class="btn btn-success" id="btnSave">✅ Adicionar à Rota</button>
+  </div>
+
+  <!-- Lista de Paradas -->
+  <div class="list-header">
+    <h2>Endereços Salvos</h2>
+    <span class="badge" id="countBadge">0</span>
+  </div>
+
+  <div id="addressList"></div>
+
+  <button class="btn btn-success" id="btnExport" style="display:none;">
+    📥 Exportar CSV para Spoke / Circuit
+  </button>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<script>
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const statusEl = document.getElementById('status');
+  const editCard = document.getElementById('editCard');
+  const inputAddress = document.getElementById('inputAddress');
+  const inputZip = document.getElementById('inputZip');
+  const inputRecipient = document.getElementById('inputRecipient');
+  const addressListEl = document.getElementById('addressList');
+  const countBadge = document.getElementById('countBadge');
+  const btnExport = document.getElementById('btnExport');
+
+  let addresses = JSON.parse(localStorage.getItem('rota_enderecos') || '[]');
+
+  // 1. Iniciar câmera traseira
+  async function startCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+      video.srcObject = stream;
+    } catch (err) {
+      alert('Não foi possível acessar a câmera traseira. Verifique as permissões do navegador ou use HTTPS.');
+    }
+  }
+
+  // 2. Extrair provável endereço e CEP do texto bruto do OCR
+  function parseBrazilianAddress(rawText) {
+    const lines = rawText
+      .split('\n')
+      .map(l => l.trim())
+      .filter(l => l.length > 3);
+
+    const cepMatch = rawText.match(/\b\d{5}-?\d{3}\b/);
+    const cep = cepMatch ? cepMatch[0] : '';
+
+    const streetRegex = /(rua|r\.|av\.|avenida|alameda|travessa|tv\.|rodovia|estrada|praça|largo|quadra|setor)/i;
+    let addressLines = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      if (streetRegex.test(lines[i])) {
+        addressLines.push(lines[i]);
+        if (lines[i + 1]) addressLines.push(lines[i + 1]);
+        if (lines[i + 2] && !lines[i + 2].includes(cep)) addressLines.push(lines[i + 2]);
+        break;
+      }
+    }
+
+    const finalAddress = addressLines.length > 0
+      ? addressLines.join(', ')
+      : lines.slice(0, 3).join(', ');
+
+    return { address: finalAddress, cep };
+  }
+
+  // 3. Fotografar e rodar OCR
+  document.getElementById('btnCapture').addEventListener('click', async () => {
+    if (!video.videoWidth) return;
+
+    statusEl.style.display = 'block';
+    statusEl.textContent = '⏳ Reconhecendo texto da etiqueta...';
+    editCard.style.display = 'none';
+
+    const cropX = video.videoWidth * 0.10;
+    const cropY = video.videoHeight * 0.18;
+    const cropW = video.videoWidth * 0.80;
+    const cropH = video.videoHeight * 0.64;
+
+    canvas.width = cropW;
+    canvas.height = cropH;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+    try {
+      const result = await Tesseract.recognize(canvas, 'por');
+      const parsed = parseBrazilianAddress(result.data.text);
+
+      inputAddress.value = parsed.address;
+      inputZip.value = parsed.cep;
+      inputRecipient.value = '';
+
+      statusEl.style.display = 'none';
+      editCard.style.display = 'block';
+    } catch (error) {
+      statusEl.textContent = '❌ Erro ao ler imagem. Tente aproximar mais a câmera.';
+    }
+  });
+
+  // Entrada manual
+  document.getElementById('btnManual').addEventListener('click', () => {
+    inputAddress.value = '';
+    inputZip.value = '';
+    inputRecipient.value = '';
+    editCard.style.display = 'block';
+    inputAddress.focus();
+  });
+
+  // 4. Salvar na lista
+  document.getElementById('btnSave').addEventListener('click', () => {
+    const addr = inputAddress.value.trim();
+    if (!addr) {
+      alert('Informe o endereço antes de salvar.');
+      return;
+    }
+
+    addresses.unshift({
+      id: Date.now(),
+      address: addr,
+      zip: inputZip.value.trim(),
+      recipient: inputRecipient.value.trim()
+    });
+
+    saveAndRender();
+    editCard.style.display = 'none';
+  });
+
+  // 5. Renderizar lista e links do Google Maps
+  function saveAndRender() {
+    localStorage.setItem('rota_enderecos', JSON.stringify(addresses));
+    countBadge.textContent = addresses.length;
+    btnExport.style.display = addresses.length > 0 ? 'flex' : 'none';
+
+    if (addresses.length === 0) {
+      addressListEl.innerHTML = '<p style="text-align:center;color:#64748b;font-size:0.9rem;margin-top:20px;">Nenhum endereço capturado ainda.</p>';
+      return;
+    }
+
+    addressListEl.innerHTML = addresses.map(item => {
+      const fullQuery = encodeURIComponent(`${item.address} ${item.zip}`.trim());
+      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${fullQuery}`;
+
+      return `
+        <div class="address-item">
+          <div class="address-title">${item.address}</div>
+          <div class="address-sub">
+            ${item.zip ? `CEP: ${item.zip} • ` : ''}
+            ${item.recipient ? `Pacote: ${item.recipient}` : 'Sem identificação'}
+          </div>
+          <div class="item-actions">
+            <a href="${mapsUrl}" target="_blank" class="btn-sm btn-maps">🗺️ Abrir no Google Maps</a>
+            <button onclick="removeItem(${item.id})" class="btn-sm btn-del">🗑️</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.removeItem = function(id) {
+    addresses = addresses.filter(a => a.id !== id);
+    saveAndRender();
+  };
+
+  // 6. Exportar CSV no formato compatível com Spoke / Circuit
+  btnExport.addEventListener('click', () => {
+    const headers = ['Address', 'Postal Code', 'Recipient Name', 'Notes'];
+
+    const rows = addresses.map(item => {
+      const escapeCsv = (str) => `"${(str || '').replace(/"/g, '""')}"`;
+      return [
+        escapeCsv(item.address),
+        escapeCsv(item.zip),
+        escapeCsv(item.recipient),
+        escapeCsv('Importado via Scanner')
+      ].join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `rota_spoke_${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  });
+
+  startCamera();
+  saveAndRender();
+</script>
+
+</body>
+</html>
